@@ -4,3 +4,4 @@ __pycache__/
 raytrace
 data/bathy_30m.npz
 data/spot_patches/
+maps/
