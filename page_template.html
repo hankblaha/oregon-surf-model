@@ -39,7 +39,7 @@ button,input,select{font:inherit;color:inherit}
 <header class="top">
   <div>
     <h1>Pacific City surf finder</h1>
-    <p>Manzanita to Otter Rock, about an hour each way. Set the swells and wind; every spot is scored from its swell window, the swell angle, how its break handles that angle, and wind shelter.</p>
+    <p>Manzanita to Otter Rock, about an hour each way. Set the swells and wind; every spot is scored from wave paths traced over NOAA’s 2025 seafloor map, how its break handles the swell angle, and wind shelter.</p>
   </div>
   <div class="legend" id="legend"></div>
 </header>
@@ -120,28 +120,29 @@ th{color:var(--mute);font-weight:600}
       <h2>How the score is built</h2>
       <p>Score (0–10) = size fit × direction &amp; wave-shape quality × multi-swell factor × wind.</p>
       <h3>Swell window</h3>
-      <p>Rays run out from each lineup every 1°. Land within reach blocks that direction; a far headland only shades it. Long-period swell is allowed to wrap a few degrees further into a blocked arc, and every swell is spread over a realistic range of directions.</p>
+      <p>From each lineup (moved onto the real 5 m depth contour), 3,600 wave paths are traced backwards over NOAA’s 2025 CUDEM seafloor grid until they reach deep water or hit land. That gives every offshore direction that can reach the spot, including bending around headlands and focusing over reefs and shoals, for periods from 7 to 19 s. Each swell is spread over a realistic range of directions (wider for wind swell).</p>
       <h3>Size at the spot</h3>
-      <p>Energy that gets in is reduced by refraction over straight, parallel depth contours (cosine of the angle to the beach), then turned into a breaking wave height with the Komar–Gaughan formula, which also grows with period.</p>
+      <p>The share of energy that arrives, spread out or focused by the seafloor, is turned into a breaking wave height with the Komar–Gaughan formula, which also grows with period.</p>
       <h3>Direction and shape quality by break type</h3>
       <ul>
         <li><b>Beach and jetty</b>: best straight in (within 20° of the beach's facing), mushier and smaller as the angle widens.</li>
         <li><b>Headland lee</b> (Pacific City, Cape Lookout, Oceanside, Roads End, Otter Rock): best when swell comes from the headland side and wraps in 15–45°.</li>
         <li><b>Big-wave reef</b> (Nelscott): needs roughly 18 ft+ faces and a straight-in angle.</li>
-        <li><b>Wave shape</b> uses the Iribarren number from the bar or reef slope and the wave's length: low means mushy spilling waves, mid means hollow plunging ones. Longer periods make waves hollower.</li>
+        <li><b>Wave shape</b> uses the Iribarren number from the surf-zone slope measured between the 1 m and 5 m depth contours and the wave’s length: low means mushy spilling waves, higher means hollower ones. Longer periods make waves hollower.</li>
       </ul>
       <h3>Multi-swell days</h3>
       <p>Each swell is scored on its own, then sizes combine by energy. A second swell carrying at least 10% of the energy and arriving 20–80° apart adds peaks at beach breaks (it breaks up closeouts) but makes lines lumpy at headland and reef breaks.</p>
       <h3>Wind</h3>
       <p>Wind is rated against each beach's own offshore direction. Land within 1–4 km upwind in a non-offshore direction (a headland) cuts the effective wind by 25–65%.</p>
       <h3>Limits of this version</h3>
-      <p>The coastline is about 100 m resolution, and the seafloor is assumed to be straight contours until real bathymetry is plugged in. Bar slopes and break types are starting assumptions. Tide is not modeled yet. Use scores to compare spots, then check against what you see.</p>
+      <p>The seafloor grid is a 2025 snapshot, and sandbars move after storms. Wind shelter still uses the ~100 m coastline. Wave paths ignore diffraction and currents. Break types and the scoring tables are starting assumptions not yet checked against real sessions, and tide is not modeled yet. Use scores to compare spots, then check against what you see.</p>
     </section>
   </div>
 </main>
 <script>
 const DATA = /*DATA*/;
 /*MODEL*/
+SM.setRefraction(DATA.refraction);
 </script>
 <script>
 {
@@ -266,13 +267,34 @@ function windChart(s, wind) {
   const arr = wind[1] > 0 ? `<line x1="${cx+100*Math.sin(a)}" y1="${cy-100*Math.cos(a)}" x2="${cx+40*Math.sin(a)}" y2="${cy-40*Math.cos(a)}" stroke="var(--mag)" stroke-width="4" marker-end="url(#ah2)"/>` : '';
   return `<svg viewBox="0 0 220 220" role="img" aria-label="Wind quality ring">${g}${tick}${arr}<text x="${cx}" y="${cy+4}" text-anchor="middle">${spd} kt</text></svg>`;
 }
+function profileChart(s) {
+  const p = s.profile_30m; if (!p) return '';
+  const vals = p.slice(), n = vals.length;
+  const lo = Math.min(-12, ...vals.filter(v => v != null)), hi = 4, Wd = 600, Hd = 150, pad = 26;
+  const X = i => pad + i / (n - 1) * (Wd - pad - 6), Y = v => 8 + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (Hd - 30);
+  let d = '', started = false;
+  vals.forEach((v, i) => { if (v == null) { started = false; return; } d += (started ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1); started = true; });
+  const mid = X((n - 1) / 2);
+  return `<h3 style="font-size:16px;font-weight:800;margin:14px 0 4px">Seafloor through the lineup</h3>
+  <svg viewBox="0 0 ${Wd} ${Hd}" style="width:100%;height:auto;display:block" role="img" aria-label="Cross-shore depth profile">
+    <path d="M${X(0)},${Y(0)}L${X(n-1)},${Y(0)}" stroke="var(--brown)" stroke-dasharray="4 4" fill="none"/>
+    <path d="${d}" stroke="var(--ink)" stroke-width="2.5" fill="none"/>
+    <line x1="${mid}" x2="${mid}" y1="8" y2="${Hd-22}" stroke="var(--mag)" stroke-width="2"/>
+    <text x="${mid+5}" y="20" style="font-size:12px;fill:var(--mag)">lineup (${s.lineup_depth_m} m)</text>
+    <text x="${pad}" y="${Hd-6}" style="font-size:12px;fill:var(--mute)">600 m toward shore</text>
+    <text x="${Wd-6}" y="${Hd-6}" text-anchor="end" style="font-size:12px;fill:var(--mute)">600 m offshore</text>
+    <text x="2" y="${Y(0)+4}" style="font-size:11px;fill:var(--mute)">0 m</text>
+    <text x="2" y="${Y(-10)+4}" style="font-size:11px;fill:var(--mute)">-10</text>
+  </svg>
+  <p class="note">From NOAA CUDEM (2025), elevations relative to NAVD88. Bumps on the way out are sandbars.</p>`;
+}
 function detail(s, r, sw, wind) {
   const wc = windowChart(s, sw);
   const sideTxt = s.type === 'lee' ? (r.headland_side > 0 ? 'Headland to the north: favors swell wrapping from the north side. ' : r.headland_side < 0 ? 'Headland to the south: favors swell wrapping from the south side. ' : '') : '';
   const bars = [['Size fit', r.size_q, r.face_ft ? r.face_ft.toFixed(1)+' ft' : '–'], ['Direction & shape', r.dir_shape_q, (r.dir_shape_q||0).toFixed(2)],
     ['Multi-swell', (r.interaction||1)/1.15, '×'+(r.interaction||1).toFixed(2)], ['Wind', r.wind_q, (r.wind_q||0).toFixed(2)]];
   $('detail').innerHTML = `
-    <div class="dhead"><div><h2>${esc(s.name)}</h2><span class="meta">${TYPE[s.type]} · faces ${s.facing.toFixed(0)}° ${compass(s.facing)} · bar slope ${s.slope}</span></div>
+    <div class="dhead"><div><h2>${esc(s.name)}</h2><span class="meta">${TYPE[s.type]} · faces ${s.facing.toFixed(0)}° ${compass(s.facing)} · ${s.slope_measured ? `surf-zone slope 1:${Math.round(1/s.slope_measured)} (measured)` : `slope ${s.slope} (assumed)`}${s.bar_fraction != null ? ` · sandbar on ${Math.round(s.bar_fraction*100)}% of transects` : ''}</span></div>
       <div class="big" style="color:${col(r.score)}">${r.score.toFixed(1)}<span style="font-size:16px;color:var(--mute)"> /10 ${catOf(r.score)[0]}</span></div></div>
     <div class="bars">${bars.map(b => `<div class="bar"><span>${b[0]}</span><span class="tr"><span style="width:${Math.max(0,Math.min(1,b[1]||0))*100}%"></span></span><b>${b[2]}</b></div>`).join('')}</div>
     <div class="chips">${[r.wind_label, ...r.notes].filter(Boolean).map(n => `<span>${esc(n)}</span>`).join('')}</div>
@@ -282,8 +304,9 @@ function detail(s, r, sw, wind) {
       <div><h3>Wind quality &amp; shelter</h3>${windChart(s, wind)}
         <p class="note">Wedge color = how wind from that direction affects the surf at ${Math.max(15, wind[1])} kt (15 kt minimum so shelter shows). Brown outer band = a headland blocks it.</p></div>
     </div>
+    ${profileChart(s)}
     ${r.components.length ? `<div class="scroll"><table><thead><tr><th>Swell</th><th>Reaches spot</th><th>Angle to beach</th><th>Breaks at</th><th>Shape</th><th>Energy share</th></tr></thead><tbody>
-      ${r.components.map(c => `<tr><td>${c.h_ft}ft ${c.period}s ${c.dir}°</td><td>${(c.energy_factor*100).toFixed(0)}%</td><td>${c.alpha.toFixed(0)}°</td><td>${(c.hb_m/0.3048).toFixed(1)} ft</td><td>${c.xi < 0.35 ? 'mushy' : c.xi < 0.5 ? 'soft' : c.xi < 2.5 ? 'hollow' : 'surging'} (ξ ${c.xi.toFixed(2)})</td><td>${(c.share*100).toFixed(0)}%</td></tr>`).join('')}
+      ${r.components.map(c => `<tr><td>${c.h_ft}ft ${c.period}s ${c.dir}°</td><td>${(c.energy_factor*100).toFixed(0)}%</td><td>${c.alpha.toFixed(0)}°</td><td>${(c.hb_m/0.3048).toFixed(1)} ft</td><td>${c.xi < 0.12 ? 'mushy' : c.xi < 0.2 ? 'soft' : c.xi < 1.5 ? 'hollow' : 'surging'} (ξ ${c.xi.toFixed(2)})</td><td>${(c.share*100).toFixed(0)}%</td></tr>`).join('')}
       </tbody></table></div>` : ''}`;
 }
 

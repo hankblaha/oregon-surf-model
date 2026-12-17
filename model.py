@@ -3,16 +3,20 @@
 Inputs are deep-water swell components (height ft, period s, direction FROM deg)
 and wind (direction FROM deg, speed kt). Reads data/geometry.json.
 
-Physics used (version 1, coastline-only):
+Physics used (version 2):
+  * refraction from backward ray tracing over NOAA CUDEM 2025 bathymetry
+    (data/refraction.json, from refraction.py); falls back to the version 1
+    coastline-only estimate below for spots without traced data
+  * surf-zone slope measured from the 3 m bathymetry (slope_measured)
+
+Version 1 fallback (coastline-only):
   * swell window: rays from the lineup; land blocks, distant land blocks less,
     long-period swell wraps further around headlands (diffraction heuristic)
   * refraction over straight, parallel contours (Snell): energy x cos(angle to shore)
   * breaking height: Komar & Gaughan  Hb = 0.39 g^0.2 (T H0^2)^0.4
   * wave shape: Iribarren number  xi = tan(beta) / sqrt(Hb / L0)
-When real bathymetry is added, replace `energy_factor` with ray-traced
-focusing at the lineup and `slope` with the measured bar/reef gradient.
 """
-import json, math, argparse
+import json, math, argparse, os
 
 G = 9.81
 FT = 0.3048
@@ -39,7 +43,9 @@ SIZE_FT = {   # face height at the spot -> size suitability
     "lee":     [(0, 0), (1.5, 0), (3, 0.85), (4, 1), (9, 1), (13, 0.5), (18, 0.15)],
     "bigreef": [(0, 0), (12, 0), (18, 0.8), (22, 1), (45, 1), (60, 0.6)],
 }
-SHAPE_XI = [(0, 0.45), (0.2, 0.55), (0.35, 0.8), (0.5, 1), (2.5, 1), (3.3, 0.6), (5, 0.3)]
+# Iribarren number from the MEAN 1-5 m surf-zone slope (flatter than a bar face, so thresholds
+# sit lower than textbook plunging values). Oregon beaches mostly fall between 0.08 and 0.3.
+SHAPE_XI = [(0, 0.45), (0.08, 0.55), (0.15, 0.8), (0.25, 1), (1.5, 1), (3.3, 0.6), (5, 0.3)]
 WIND_K = [(0, 0), (45, 0), (70, 0.1), (100, 0.45), (135, 0.7), (180, 0.85)]
 
 
@@ -75,8 +81,44 @@ def ray_open(dist):
     return min(0.8, dist / 50_000)       # a far headland shades less than a near one
 
 
+REFRACTION = None
+
+
+def load_refraction(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data/refraction.json")):
+    global REFRACTION
+    if REFRACTION is None and os.path.exists(path):
+        REFRACTION = json.load(open(path))
+    return REFRACTION
+
+
 def energy_factor(spot, theta, period):
-    """Share of deep-water wave energy reaching the lineup, from direction theta."""
+    """Share of deep-water wave energy reaching the lineup (refraction, shadowing, spreading)."""
+    R = load_refraction()
+    if R and spot["id"] in R["kr2"]:
+        return traced_factor(R, spot["id"], theta, period)
+    return geometric_factor(spot, theta, period)
+
+
+def traced_factor(R, sid, theta, period):
+    P, D, K = R["periods"], R["dirs"], R["kr2"][sid]
+    t = min(max(period, P[0]), P[-1])
+    i = max(0, min(len(P) - 2, next((k for k in range(len(P) - 1) if t <= P[k + 1]), len(P) - 2)))
+    ft = (t - P[i]) / (P[i + 1] - P[i])
+    th = theta % 360
+    fade = 1.0
+    if th < D[0] or th > D[-1]:                      # outside 170-350: fade from the nearest edge
+        edge = D[0] if abs(angdiff(th, D[0])) < abs(angdiff(th, D[-1])) else D[-1]
+        fade = math.exp(-((angdiff(th, edge) / 15) ** 2))
+        th = edge
+    step = D[1] - D[0]
+    j = min(len(D) - 2, int((th - D[0]) // step))
+    fd = (th - D[j]) / step
+    v = lambda p: K[p][j] * (1 - fd) + K[p][j + 1] * fd
+    return fade * (v(i) * (1 - ft) + v(i + 1) * ft)
+
+
+def geometric_factor(spot, theta, period):
+    """Version 1 estimate from coastline only (straight contours + window + wrap)."""
     win = spot["window_land_m"]
     base = [ray_open(d) for d in win]
     sig_w = max(2.0, 2 + 1.0 * (period - 8))           # wrap width grows with period
@@ -134,7 +176,8 @@ def score_spot(spot, swells, wind=(None, 0)):
         F = energy_factor(spot, th, per)
         hb = breaking_height_m(hft * FT * math.sqrt(F), per)
         L0 = G * per ** 2 / (2 * math.pi)
-        xi = spot["slope"] / math.sqrt(hb / L0) if hb > 0 else 0
+        slope = spot.get("slope_measured") or spot["slope"]
+        xi = slope / math.sqrt(hb / L0) if hb > 0 else 0
         alpha = angdiff(th, spot["facing"])
         comps.append(dict(h_ft=hft, period=per, dir=th, energy_factor=F, hb_m=hb,
                           xi=xi, alpha=alpha, q_dir=dir_quality(spot["type"], alpha, side),

@@ -18,7 +18,7 @@ const SM = (() => {
     lee: [[0, 0], [1.5, 0], [3, 0.85], [4, 1], [9, 1], [13, 0.5], [18, 0.15]],
     bigreef: [[0, 0], [12, 0], [18, 0.8], [22, 1], [45, 1], [60, 0.6]],
   };
-  const SHAPE_XI = [[0, 0.45], [0.2, 0.55], [0.35, 0.8], [0.5, 1], [2.5, 1], [3.3, 0.6], [5, 0.3]];
+  const SHAPE_XI = [[0, 0.45], [0.08, 0.55], [0.15, 0.8], [0.25, 1], [1.5, 1], [3.3, 0.6], [5, 0.3]];
   const WIND_K = [[0, 0], [45, 0], [70, 0.1], [100, 0.45], [135, 0.7], [180, 0.85]];
 
   function dirQuality(kind, alpha, side) {
@@ -58,7 +58,29 @@ const SM = (() => {
     wrapCache.set(key, out);
     return out;
   }
+  let REF = null;
+  const setRefraction = r => { REF = r; };
+  function tracedFactor(sid, theta, period) {
+    const P = REF.periods, D = REF.dirs, K = REF.kr2[sid];
+    const t = Math.min(Math.max(period, P[0]), P[P.length - 1]);
+    let i = P.length - 2;
+    for (let k = 0; k < P.length - 1; k++) if (t <= P[k + 1]) { i = k; break; }
+    i = Math.max(0, Math.min(P.length - 2, i));
+    const ft = (t - P[i]) / (P[i + 1] - P[i]);
+    let th = mod(theta, 360), fade = 1;
+    if (th < D[0] || th > D[D.length - 1]) {
+      const edge = Math.abs(angdiff(th, D[0])) < Math.abs(angdiff(th, D[D.length - 1])) ? D[0] : D[D.length - 1];
+      fade = Math.exp(-((angdiff(th, edge) / 15) ** 2));
+      th = edge;
+    }
+    const step = D[1] - D[0];
+    const j = Math.min(D.length - 2, Math.floor((th - D[0]) / step));
+    const fd = (th - D[j]) / step;
+    const v = p => K[p][j] * (1 - fd) + K[p][j + 1] * fd;
+    return fade * (v(i) * (1 - ft) + v(i + 1) * ft);
+  }
   function energyFactor(s, theta, period) {
+    if (REF && REF.kr2[s.id]) return tracedFactor(s.id, theta, period);
     const w = wrapped(s, period);
     const sig = Math.min(30, Math.max(8, 30 - 1.5 * (period - 6)));
     const K = Math.trunc(2.5 * sig);
@@ -101,7 +123,8 @@ const SM = (() => {
       const F = energyFactor(s, th, per);
       const hb = breakingHeight(hft * FT * Math.sqrt(F), per);
       const L0 = G * per * per / (2 * Math.PI);
-      const xi = hb > 0 ? s.slope / Math.sqrt(hb / L0) : 0;
+      const slope = s.slope_measured || s.slope;
+      const xi = hb > 0 ? slope / Math.sqrt(hb / L0) : 0;
       const alpha = angdiff(th, s.facing);
       comps.push({ h_ft: hft, period: per, dir: th, energy_factor: F, hb_m: hb, xi, alpha,
         q_dir: dirQuality(s.type, alpha, side), q_shape: interp(xi, SHAPE_XI) });
@@ -134,6 +157,6 @@ const SM = (() => {
       wind_label: w.label, headland_side: side, components: comps, notes };
   }
   const category = x => x >= 7 ? 'Best' : x >= 5 ? 'Good' : x >= 3 ? 'Fair' : x >= 1 ? 'Poor' : 'Flat / blocked';
-  return { scoreSpot, category, energyFactor, headlandSide, windFactor, angdiff };
+  return { scoreSpot, category, energyFactor, headlandSide, windFactor, angdiff, setRefraction };
 })();
 if (typeof module !== 'undefined') module.exports = SM;
