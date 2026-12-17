@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pacific City surf finder</title>
+<meta name="claude:search" content="An interactive surf spot finder for the Oregon coast from Manzanita to Otter Rock. Enter one to three swells and the wind, and a coastline map colors each beach by predicted quality while a ranked list explains size, swell angle, cross-swell and wind shelter. Each spot has a swell-window chart ranking every swell direction, like a personal surf forecast model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123341);--land:light-dark(#fbfbf2,#1c2b33);--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#ffffff,#13262f);--ink:light-dark(#13242e,#e6f1f4);--mute:light-dark(#4b5d66,#9fb4bd);--line:light-dark(#d5ddd8,#29414c);--brown:light-dark(#a8551b,#e0955c);--mag:#d6127e;
+--c0:light-dark(#c3cccf,#3a4c54);--c1:light-dark(#efd5b4,#6b5640);--c2:light-dark(#df9d5e,#b9773f);--c3:light-dark(#a8551b,#e0955c);--c4:#d6127e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{max-width:1240px;margin:0 auto;padding:22px 16px 10px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between}
+.top h1{font-size:clamp(32px,5vw,48px);font-weight:800}
+.top p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.app{max-width:1240px;margin:0 auto;padding:0 16px 24px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px}
+@media(max-width:820px){.app{grid-template-columns:minmax(0,1fr)}}
+.mapbox{background:var(--land);border-radius:6px;position:relative;overflow:hidden}
+@media(min-width:821px){.mapbox{position:sticky;top:12px;height:calc(100vh - 24px);max-height:980px;min-height:600px}}
+@media(max-width:820px){.mapbox{height:560px}}
+#map{width:100%;height:100%;display:block;background:var(--land)}
+#map .spot{cursor:pointer}
+#map text{font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-width:3px}
+.maphint{position:absolute;right:10px;top:10px;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--sea) 80%,transparent);padding:4px 8px;border-radius:4px}
+</style>
+<header class="top">
+  <div>
+    <h1>Pacific City surf finder</h1>
+    <p>Manzanita to Otter Rock, about an hour each way. Set the swells and wind; every spot is scored from its swell window, the swell angle, how its break handles that angle, and wind shelter.</p>
+  </div>
+  <div class="legend" id="legend"></div>
+</header>
+<main class="app">
+  <div class="mapbox"><svg id="map" role="img" aria-label="Coastline map of spots colored by score"></svg><div class="maphint">Tap a spot for its swell window</div></div>
+  <div class="side">
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:18px}
+.panel h2{font-size:22px;font-weight:800;margin-bottom:10px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.presets button,.btn{min-height:44px;padding:8px 14px;border-radius:22px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.presets button:hover,.btn:hover{border-color:var(--brown)}
+.srow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) minmax(0,2.2fr);gap:8px 10px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}
+.srow label,.wrow label{font-size:13px;color:var(--mute);display:block}
+.srow input[type=number],.wrow input[type=number]{width:100%;min-height:44px;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+input[type=range]{width:100%;accent-color:var(--mag);min-height:30px}
+.dirv{font-weight:600}
+.tog{display:flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.tog input{width:20px;height:20px;accent-color:var(--mag)}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+@media(max-width:520px){.srow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}.srow .tog{grid-column:1/-1}.srow .dcell{grid-column:1/-1}}
+.sample{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+    <section class="panel" aria-labelledby="cond">
+      <h2 id="cond">Conditions</h2>
+      <div class="presets" id="presets"></div>
+      <div id="swells"></div>
+      <div class="wrow">
+        <div><label for="wspd">Wind (kt)</label><input type="number" id="wspd" min="0" max="50" step="1" value="5"></div>
+        <div><label for="wdir">Wind from <span class="dirv" id="wdirv"></span></label><input type="range" id="wdir" min="0" max="355" step="5" value="90"></div>
+      </div>
+      <p class="sample">Presets are sample scenarios. Swell = deep-water height, period, and direction it comes from (buoy 46050 or a forecast).</p>
+    </section>
+<style>
+.rank{list-style:none;margin:0;padding:0}
+.rank li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 6px;border-top:1px solid var(--line);cursor:pointer;border-radius:4px}
+.rank li:hover,.rank li.sel{background:color-mix(in srgb,var(--sea) 45%,transparent)}
+.rank .sc{font-size:26px;font-weight:800;text-align:center;border-radius:6px;padding:4px 0;color:#fff}
+.rank .nm{font-weight:600}
+.rank .meta{font-size:14px;color:var(--mute)}
+.rank .ft{font-size:20px;font-weight:800;text-align:right;white-space:nowrap}
+.rank .ft small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+</style>
+    <section class="panel" aria-labelledby="rk">
+      <h2 id="rk">Ranked spots</h2>
+      <ol class="rank" id="rank"></ol>
+    </section>
+<style>
+.dhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline}
+.dhead .big{font-size:40px;font-weight:800}
+.charts{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-top:8px}
+@media(max-width:560px){.charts{grid-template-columns:minmax(0,1fr)}}
+.charts h3{font-size:16px;font-weight:800;margin:6px 0}
+.charts svg{width:100%;height:auto;display:block}
+.charts svg text{font-size:11px;fill:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:4px 0 0}
+.bars{margin-top:12px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 48px;gap:10px;align-items:center;padding:4px 0;font-size:14px}
+.bar .tr{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar .tr span{display:block;height:100%;background:var(--brown);border-radius:6px}
+.bar b{text-align:right}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips span{font-size:13px;padding:3px 10px;border-radius:12px;background:color-mix(in srgb,var(--sea) 60%,transparent)}
+</style>
+    <section class="panel" id="detail" aria-live="polite"></section>
+<style>
+.about{font-size:15px}
+.about h2{font-size:22px;font-weight:800;margin-bottom:8px}
+.about h3{font-size:16px;font-weight:800;margin:14px 0 4px}
+.about p,.about li{max-width:70ch}
+.about ul{padding-left:20px;margin:4px 0}
+</style>
+    <section class="panel about">
+      <h2>How the score is built</h2>
+      <p>Score (0–10) = size fit × direction &amp; wave-shape quality × multi-swell factor × wind.</p>
+      <h3>Swell window</h3>
+      <p>Rays run out from each lineup every 1°. Land within reach blocks that direction; a far headland only shades it. Long-period swell is allowed to wrap a few degrees further into a blocked arc, and every swell is spread over a realistic range of directions.</p>
+      <h3>Size at the spot</h3>
+      <p>Energy that gets in is reduced by refraction over straight, parallel depth contours (cosine of the angle to the beach), then turned into a breaking wave height with the Komar–Gaughan formula, which also grows with period.</p>
+      <h3>Direction and shape quality by break type</h3>
+      <ul>
+        <li><b>Beach and jetty</b>: best straight in (within 20° of the beach's facing), mushier and smaller as the angle widens.</li>
+        <li><b>Headland lee</b> (Pacific City, Cape Lookout, Oceanside, Roads End, Otter Rock): best when swell comes from the headland side and wraps in 15–45°.</li>
+        <li><b>Big-wave reef</b> (Nelscott): needs roughly 18 ft+ faces and a straight-in angle.</li>
+        <li><b>Wave shape</b> uses the Iribarren number from the bar or reef slope and the wave's length: low means mushy spilling waves, mid means hollow plunging ones. Longer periods make waves hollower.</li>
+      </ul>
+      <h3>Multi-swell days</h3>
+      <p>Each swell is scored on its own, then sizes combine by energy. A second swell carrying at least 10% of the energy and arriving 20–80° apart adds peaks at beach breaks (it breaks up closeouts) but makes lines lumpy at headland and reef breaks.</p>
+      <h3>Wind</h3>
+      <p>Wind is rated against each beach's own offshore direction. Land within 1–4 km upwind in a non-offshore direction (a headland) cuts the effective wind by 25–65%.</p>
+      <h3>Limits of this version</h3>
+      <p>The coastline is about 100 m resolution, and the seafloor is assumed to be straight contours until real bathymetry is plugged in. Bar slopes and break types are starting assumptions. Tide is not modeled yet. Use scores to compare spots, then check against what you see.</p>
+    </section>
+  </div>
+</main>
+<script>
+const DATA = /*DATA*/;
+/*MODEL*/
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CATS = [['Best',7,'--c4'],['Good',5,'--c3'],['Fair',3,'--c2'],['Poor',1,'--c1'],['Flat / blocked',-1,'--c0']];
+const catOf = s => CATS.find(c => s >= c[1]);
+const col = s => `var(${catOf(s)[2]})`;
+const COMP = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const compass = d => COMP[Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
+const TYPE = {beach:'Beach break', jetty:'Jetty sandbar', lee:'Headland lee', bigreef:'Big-wave reef'};
+$('legend').innerHTML = CATS.map(c => `<span><i style="background:var(${c[2]})"></i>${c[0]}</span>`).join('');
+
+const PRESETS = [
+  ['Winter NW groundswell', [[8,14,295,1],[0,10,220,0],[0,8,315,0]], [90,5]],
+  ['Clean W swell', [[4,12,285,1],[0,10,220,0],[0,8,315,0]], [100,6]],
+  ['Combo W + SW', [[6,15,285,1],[4,12,220,1],[0,8,315,0]], [90,5]],
+  ['Summer S + NW windswell', [[4,13,205,1],[3,8,315,1],[0,8,315,0]], [340,15]],
+  ['Stormy S wind', [[9,11,225,1],[0,10,285,0],[0,8,315,0]], [190,22]],
+  ['Big-wave day', [[22,18,290,1],[0,10,220,0],[0,8,315,0]], [100,5]],
+];
+$('presets').innerHTML = PRESETS.map((p,i) => `<button type="button" data-p="${i}">${p[0]}</button>`).join('');
+$('swells').innerHTML = [0,1,2].map(i => `
+  <div class="srow">
+    <label class="tog"><input type="checkbox" id="on${i}" ${i===0?'checked':''}>Swell ${i+1}</label>
+    <div><label for="h${i}">Height ft</label><input type="number" id="h${i}" min="0" max="60" step="0.5" value="${[6,4,3][i]}"></div>
+    <div><label for="t${i}">Period s</label><input type="number" id="t${i}" min="5" max="25" step="1" value="${[14,12,8][i]}"></div>
+    <div class="dcell"><label for="d${i}">From <span class="dirv" id="dv${i}"></span></label><input type="range" id="d${i}" min="170" max="355" step="5" value="${[290,220,315][i]}"></div>
+  </div>`).join('');
+
+let sel = 'kiwanda';
+const read = () => {
+  const sw = [0,1,2].filter(i => $('on'+i).checked).map(i => [+$('h'+i).value||0, Math.max(5,+$('t'+i).value||10), +$('d'+i).value]);
+  return {sw, wind:[+$('wdir').value, +$('wspd').value||0]};
+};
+
+// ---------- map ----------
+const LAT0 = 45.25, KX = Math.cos(LAT0*Math.PI/180);
+const BB = {w:-124.16, e:-123.80, s:44.70, n:45.79};
+const W = (BB.e-BB.w)*KX*1000, H = (BB.n-BB.s)*1000;
+const px = (lon,lat) => [((lon-BB.w)*KX*1000).toFixed(1), ((BB.n-lat)*1000).toFixed(1)];
+const map = $('map');
+map.setAttribute('viewBox', `0 0 ${W.toFixed(0)} ${H.toFixed(0)}`);
+map.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+const coast = `<path fill-rule="evenodd" fill="var(--sea)" stroke="var(--brown)" stroke-width="1.2" d="${DATA.coast.map(p => 'M' + p.map(q => px(q[0],q[1]).join(',')).join('L') + 'Z').join('')}"/>`;
+map.innerHTML = `<g>${coast}</g><g id="arrows"></g><g id="spots"></g>`;
+
+function drawMap(res) {
+  $('spots').innerHTML = DATA.spots.map(s => {
+    const r = res[s.id], [x,y] = px(s.lineup_lon, s.lineup_lat), on = s.id === sel;
+    const [lx,ly] = px(s.shore_lon + 0.012, s.shore_lat);
+    return `<g class="spot" data-id="${s.id}" tabindex="0" role="button" aria-label="${esc(s.name)}, score ${r.score.toFixed(1)}">
+      <circle cx="${x}" cy="${y}" r="${on?13:10}" fill="${col(r.score)}" stroke="${on?'var(--ink)':'#fff'}" stroke-width="${on?3:2}"/>
+      <text x="${lx}" y="${+ly+4}">${esc(s.name.replace('Lincoln City - ','LC '))} · ${r.score.toFixed(1)}</text></g>`;
+  }).join('');
+  // swell arrows in open ocean
+  const {sw} = read();
+  $('arrows').innerHTML = sw.map((s,i) => {
+    const cx = 70, cy = 90 + i*110, a = s[2]*Math.PI/180, L = 26 + Math.min(s[0],20)*2;
+    const x1 = cx + Math.sin(a)*L, y1 = cy - Math.cos(a)*L, x2 = cx - Math.sin(a)*L*0.6, y2 = cy + Math.cos(a)*L*0.6;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--mag)" stroke-width="4" marker-end="url(#ah)"/>
+      <text x="${cx-40}" y="${cy+L*0.6+26}" style="font-size:13px;font-weight:600">${s[0]}ft ${s[1]}s ${compass(s[2])}</text>`;
+  }).join('') + `<defs><marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mag)"/></marker></defs>`;
+}
+
+// ---------- ranking ----------
+function render() {
+  const {sw, wind} = read();
+  [0,1,2].forEach(i => $('dv'+i).textContent = `${$('d'+i).value}° ${compass(+$('d'+i).value)}`);
+  $('wdirv').textContent = `${wind[0]}° ${compass(wind[0])}`;
+  const res = {};
+  DATA.spots.forEach(s => res[s.id] = SM.scoreSpot(s, sw, wind));
+  const order = [...DATA.spots].sort((a,b) => res[b.id].score - res[a.id].score);
+  $('rank').innerHTML = order.map(s => {
+    const r = res[s.id];
+    return `<li data-id="${s.id}" class="${s.id===sel?'sel':''}" tabindex="0">
+      <span class="sc" style="background:${col(r.score)}">${r.score.toFixed(1)}</span>
+      <span><span class="nm">${esc(s.name)}</span><br><span class="meta">${catOf(r.score)[0]} · ${TYPE[s.type]} · ${esc(r.wind_label)}</span></span>
+      <span class="ft">${r.face_ft.toFixed(0)} ft<small>approx. face</small></span></li>`;
+  }).join('');
+  drawMap(res);
+  detail(DATA.spots.find(s => s.id === sel), res[sel], sw, wind);
+}
+
+// ---------- detail ----------
+function ring(cx, cy, r0, r1, a0, a1, fill) {
+  const p = (r,a) => [cx + r*Math.sin(a*Math.PI/180), cy - r*Math.cos(a*Math.PI/180)].map(v => v.toFixed(1)).join(',');
+  return `<path d="M${p(r0,a0)}L${p(r1,a0)}A${r1},${r1} 0 0 1 ${p(r1,a1)}L${p(r0,a1)}A${r0},${r0} 0 0 0 ${p(r0,a0)}Z" fill="${fill}"/>`;
+}
+function windowChart(s, sw) {
+  const ref = sw[0] || [6,14,290];
+  const cx = 150, cy = 150;
+  let g = '', rows = [];
+  for (let d = 0; d < 360; d += 5) {
+    const r = SM.scoreSpot(s, [[ref[0], ref[1], d]]);
+    rows.push([d, r.score, r.face_ft]);
+    g += ring(cx, cy, 62, 118, d-2.5, d+2.5, col(r.score));
+  }
+  const tick = [0,90,180,270].map(d => {
+    const x = cx + 134*Math.sin(d*Math.PI/180), y = cy - 134*Math.cos(d*Math.PI/180) + 4;
+    return `<text x="${x}" y="${y}" text-anchor="middle">${['N','E','S','W'][d/90]}</text>`;
+  }).join('');
+  const fa = s.facing*Math.PI/180;
+  const face = `<line x1="${cx}" y1="${cy}" x2="${cx+56*Math.sin(fa)}" y2="${cy-56*Math.cos(fa)}" stroke="var(--ink)" stroke-width="3"/><text x="${cx}" y="${cy+40}" text-anchor="middle">faces ${s.facing.toFixed(0)}°</text>`;
+  const arrows = sw.map(w => { const a = w[2]*Math.PI/180;
+    return `<line x1="${cx+146*Math.sin(a)}" y1="${cy-146*Math.cos(a)}" x2="${cx+122*Math.sin(a)}" y2="${cy-122*Math.cos(a)}" stroke="var(--mag)" stroke-width="4" marker-end="url(#ah2)"/>`; }).join('');
+  const best = rows.filter(r => r[1] >= 0.5).sort((a,b) => b[1]-a[1]);
+  return {svg: `<svg viewBox="0 0 300 300" role="img" aria-label="Swell window ring"><defs><marker id="ah2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mag)"/></marker></defs>${g}${tick}${face}${arrows}</svg>`,
+    best: best.slice(0,1)[0], ref};
+}
+function windChart(s, wind) {
+  const spd = Math.max(15, wind[1]), cx = 110, cy = 110;
+  let g = '';
+  for (let d = 0; d < 360; d += 5) {
+    const w = SM.windFactor(s, d, spd);
+    const v = 10*w.f;
+    g += ring(cx, cy, 44, 88, d-2.5, d+2.5, col(v >= 9 ? 8 : v >= 7 ? 5.5 : v >= 5 ? 3.5 : 1.5));
+    if (w.shelter < 1) g += ring(cx, cy, 90, 98, d-2.5, d+2.5, 'var(--brown)');
+  }
+  const tick = [0,90,180,270].map(d => `<text x="${cx+106*Math.sin(d*Math.PI/180)}" y="${cy-106*Math.cos(d*Math.PI/180)+4}" text-anchor="middle">${['N','E','S','W'][d/90]}</text>`).join('');
+  const a = wind[0]*Math.PI/180;
+  const arr = wind[1] > 0 ? `<line x1="${cx+100*Math.sin(a)}" y1="${cy-100*Math.cos(a)}" x2="${cx+40*Math.sin(a)}" y2="${cy-40*Math.cos(a)}" stroke="var(--mag)" stroke-width="4" marker-end="url(#ah2)"/>` : '';
+  return `<svg viewBox="0 0 220 220" role="img" aria-label="Wind quality ring">${g}${tick}${arr}<text x="${cx}" y="${cy+4}" text-anchor="middle">${spd} kt</text></svg>`;
+}
+function detail(s, r, sw, wind) {
+  const wc = windowChart(s, sw);
+  const sideTxt = s.type === 'lee' ? (r.headland_side > 0 ? 'Headland to the north: favors swell wrapping from the north side. ' : r.headland_side < 0 ? 'Headland to the south: favors swell wrapping from the south side. ' : '') : '';
+  const bars = [['Size fit', r.size_q, r.face_ft ? r.face_ft.toFixed(1)+' ft' : '–'], ['Direction & shape', r.dir_shape_q, (r.dir_shape_q||0).toFixed(2)],
+    ['Multi-swell', (r.interaction||1)/1.15, '×'+(r.interaction||1).toFixed(2)], ['Wind', r.wind_q, (r.wind_q||0).toFixed(2)]];
+  $('detail').innerHTML = `
+    <div class="dhead"><div><h2>${esc(s.name)}</h2><span class="meta">${TYPE[s.type]} · faces ${s.facing.toFixed(0)}° ${compass(s.facing)} · bar slope ${s.slope}</span></div>
+      <div class="big" style="color:${col(r.score)}">${r.score.toFixed(1)}<span style="font-size:16px;color:var(--mute)"> /10 ${catOf(r.score)[0]}</span></div></div>
+    <div class="bars">${bars.map(b => `<div class="bar"><span>${b[0]}</span><span class="tr"><span style="width:${Math.max(0,Math.min(1,b[1]||0))*100}%"></span></span><b>${b[2]}</b></div>`).join('')}</div>
+    <div class="chips">${[r.wind_label, ...r.notes].filter(Boolean).map(n => `<span>${esc(n)}</span>`).join('')}</div>
+    <div class="charts">
+      <div><h3>Swell direction ranking</h3>${wc.svg}
+        <p class="note">Each wedge is the score for a ${wc.ref[0]} ft ${wc.ref[1]} s swell from that direction (swell 1's size, no wind). Grey = blocked or too small. ${sideTxt}${wc.best ? `Best: ${wc.best[0]}° ${compass(wc.best[0])}.` : ''}</p></div>
+      <div><h3>Wind quality &amp; shelter</h3>${windChart(s, wind)}
+        <p class="note">Wedge color = how wind from that direction affects the surf at ${Math.max(15, wind[1])} kt (15 kt minimum so shelter shows). Brown outer band = a headland blocks it.</p></div>
+    </div>
+    ${r.components.length ? `<div class="scroll"><table><thead><tr><th>Swell</th><th>Reaches spot</th><th>Angle to beach</th><th>Breaks at</th><th>Shape</th><th>Energy share</th></tr></thead><tbody>
+      ${r.components.map(c => `<tr><td>${c.h_ft}ft ${c.period}s ${c.dir}°</td><td>${(c.energy_factor*100).toFixed(0)}%</td><td>${c.alpha.toFixed(0)}°</td><td>${(c.hb_m/0.3048).toFixed(1)} ft</td><td>${c.xi < 0.35 ? 'mushy' : c.xi < 0.5 ? 'soft' : c.xi < 2.5 ? 'hollow' : 'surging'} (ξ ${c.xi.toFixed(2)})</td><td>${(c.share*100).toFixed(0)}%</td></tr>`).join('')}
+      </tbody></table></div>` : ''}`;
+}
+
+// ---------- events ----------
+const pick = id => { if (!id) return; sel = id; render(); };
+document.addEventListener('input', e => { if (e.target.closest('.panel')) render(); });
+$('presets').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const [, sw, wd] = PRESETS[+b.dataset.p];
+  sw.forEach((s,i) => { $('h'+i).value = s[0]; $('t'+i).value = s[1]; $('d'+i).value = s[2]; $('on'+i).checked = !!s[3]; });
+  $('wdir').value = wd[0]; $('wspd').value = wd[1];
+  document.querySelectorAll('.panel input').forEach(el => el.dispatchEvent(new Event('input', {bubbles:true})));
+  render();
+});
+for (const el of [$('rank'), $('spots')]) {
+  el.addEventListener('click', e => pick(e.target.closest('[data-id]')?.dataset.id));
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e.target.closest('[data-id]')?.dataset.id); } });
+}
+document.querySelector('#map').addEventListener('click', e => pick(e.target.closest('[data-id]')?.dataset.id));
+render();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

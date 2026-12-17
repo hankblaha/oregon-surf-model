@@ -1,0 +1,20 @@
+{
+  "_note": "side: +1 headland on the clockwise (north, for a west-facing beach) side, -1 south; set it where small headlands are below the ~100 m coastline resolution. Approximate public-beach locations, snapped to the coastline by geometry.py. Break 'type' and 'slope' are starting assumptions to correct from local knowledge or real bathymetry. slope = bar/reef face gradient (tan beta).",
+  "spots": [
+    {"id": "manzanita",   "name": "Manzanita",                 "lat": 45.7190, "lon": -123.9380, "type": "beach", "slope": 0.03},
+    {"id": "nehalem",     "name": "Nehalem Bay jetty",         "lat": 45.6640, "lon": -123.9430, "type": "jetty", "slope": 0.035},
+    {"id": "rockaway",    "name": "Rockaway Beach",            "lat": 45.6130, "lon": -123.9440, "type": "beach", "slope": 0.03},
+    {"id": "barview",     "name": "Barview jetty",             "lat": 45.5780, "lon": -123.9530, "type": "jetty", "slope": 0.035},
+    {"id": "capemeares",  "name": "Cape Meares beach",         "lat": 45.4960, "lon": -123.9640, "type": "beach", "slope": 0.03},
+    {"id": "oceanside",   "name": "Oceanside",                 "lat": 45.4600, "lon": -123.9690, "type": "lee",   "slope": 0.04, "side": 1},
+    {"id": "lookout",     "name": "Cape Lookout State Park",   "lat": 45.3620, "lon": -123.9730, "type": "lee",   "slope": 0.03},
+    {"id": "sandlake",    "name": "Tierra del Mar / Sand Lake","lat": 45.2600, "lon": -123.9700, "type": "beach", "slope": 0.03},
+    {"id": "kiwanda",     "name": "Pacific City (Cape Kiwanda)","lat": 45.2120, "lon": -123.9660, "type": "lee",  "slope": 0.035},
+    {"id": "neskowin",    "name": "Neskowin",                  "lat": 45.1000, "lon": -123.9860, "type": "beach", "slope": 0.03},
+    {"id": "roadsend",    "name": "Lincoln City - Roads End",  "lat": 45.0080, "lon": -124.0100, "type": "lee",   "slope": 0.035},
+    {"id": "driver",      "name": "Lincoln City - D River",    "lat": 44.9670, "lon": -124.0160, "type": "beach", "slope": 0.03},
+    {"id": "nelscott",    "name": "Nelscott Reef (big wave)",  "lat": 44.9420, "lon": -124.0330, "type": "bigreef","slope": 0.06, "offshore": true},
+    {"id": "gleneden",    "name": "Gleneden Beach",            "lat": 44.8800, "lon": -124.0400, "type": "beach", "slope": 0.03},
+    {"id": "otterrock",   "name": "Otter Rock",                "lat": 44.7490, "lon": -124.0640, "type": "lee",   "slope": 0.035, "side": 1}
+  ]
+}
